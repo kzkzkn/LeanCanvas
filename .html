@@ -1,0 +1,472 @@
+import React, { useState, useRef, useEffect, useCallback } from 'react';
+import { Download, Edit3, FileText, Save, Undo, HelpCircle, Moon, Sun, Share2, Users, Lightbulb, CheckCircle } from 'lucide-react';
+
+const LeanCanvasApp = () => {
+  const canvasRef = useRef();
+  const [darkMode, setDarkMode] = useState(false);
+  const [showOnboarding, setShowOnboarding] = useState(true);
+  const [onboardingStep, setOnboardingStep] = useState(0);
+  const [activeField, setActiveField] = useState(null);
+  const [showTooltip, setShowTooltip] = useState(null);
+  const [history, setHistory] = useState([]);
+  const [historyIndex, setHistoryIndex] = useState(-1);
+  const [lastSaved, setLastSaved] = useState(null);
+
+  const [canvasData, setCanvasData] = useState({
+    problem: '',
+    solution: '',
+    keyMetrics: '',
+    uniqueValueProposition: '',
+    unfairAdvantage: '',
+    channels: '',
+    customerSegments: '',
+    costStructure: '',
+    revenueStreams: ''
+  });
+
+  const sections = [
+    { 
+      key: 'problem', 
+      title: '課題', 
+      placeholder: '解決すべき上位3つの問題を記入...', 
+      gridArea: 'problem',
+      color: 'red',
+      icon: '⚠️',
+      tooltip: '顧客が抱える具体的な課題や痛みを3つまで書きましょう',
+      example: '例：高い配送料、遅い配達時間、梱包の無駄'
+    },
+    { 
+      key: 'solution', 
+      title: 'ソリューション', 
+      placeholder: '各問題に対する解決策を記入...', 
+      gridArea: 'solution',
+      color: 'green',
+      icon: '💡',
+      tooltip: '特定した問題に対する具体的な解決策を書きましょう',
+      example: '例：AI最適化配送ルート、リサイクル素材パッケージ'
+    },
+    { 
+      key: 'uniqueValueProposition', 
+      title: '独自の価値提案', 
+      placeholder: 'なぜあなたが違うのか、注目に値するのかを記入...', 
+      gridArea: 'value',
+      color: 'yellow',
+      icon: '⭐',
+      tooltip: '顧客に提供する独自の価値を一言で表現しましょう',
+      example: '例：最短30分でエコパッケージ配送'
+    },
+    { 
+      key: 'unfairAdvantage', 
+      title: '圧倒的な優位性', 
+      placeholder: '簡単にコピーや購入できない優位性を記入...', 
+      gridArea: 'advantage',
+      color: 'purple',
+      icon: '🏆',
+      tooltip: '競合が真似できない、あなただけの強みは何ですか？',
+      example: '例：特許技術、独占契約、専門知識'
+    },
+    { 
+      key: 'customerSegments', 
+      title: '顧客セグメント', 
+      placeholder: 'ターゲットとなる顧客を記入...', 
+      gridArea: 'customers',
+      color: 'blue',
+      icon: '👥',
+      tooltip: '最も重要な顧客グループを特定しましょう',
+      example: '例：都市部に住む20-35歳の働く女性、ECサイト利用頻度：週2回以上'
+    },
+    { 
+      key: 'keyMetrics', 
+      title: '主要指標', 
+      placeholder: '測定すべき重要な活動を記入...', 
+      gridArea: 'metrics',
+      color: 'teal',
+      icon: '📊',
+      tooltip: 'ビジネスの成功を測る重要な指標を定義しましょう',
+      example: '例：月間アクティブユーザー数、顧客獲得コスト'
+    },
+    { 
+      key: 'channels', 
+      title: 'チャネル', 
+      placeholder: '顧客にリーチする経路を記入...', 
+      gridArea: 'channels',
+      color: 'orange',
+      icon: '📢',
+      tooltip: '顧客に製品・サービスを届ける方法を書きましょう',
+      example: '例：自社アプリ、Instagram広告、口コミ'
+    },
+    { 
+      key: 'costStructure', 
+      title: 'コスト構造', 
+      placeholder: '最も重要なコストを記入...', 
+      gridArea: 'costs',
+      color: 'gray',
+      icon: '💰',
+      tooltip: 'ビジネス運営に必要な主要なコストを書きましょう',
+      example: '例：人件費、配送費、技術開発費'
+    },
+    { 
+      key: 'revenueStreams', 
+      title: '収益の流れ', 
+      placeholder: '収益源とその価格設定を記入...', 
+      gridArea: 'revenue',
+      color: 'emerald',
+      icon: '💵',
+      tooltip: 'どのようにお金を稼ぐのか、収益モデルを書きましょう',
+      example: '例：月額サブスク（¥980）、配送手数料（¥200/回）'
+    }
+  ];
+
+  const onboardingSteps = [
+    { field: 'problem', title: '1. まず「課題」から始めましょう', description: '顧客が困っていることを3つ書いてみてください' },
+    { field: 'customerSegments', title: '2. 次に「顧客セグメント」を定義', description: '誰のための問題解決なのかを明確にしましょう' },
+    { field: 'uniqueValueProposition', title: '3. 「独自の価値提案」を考えよう', description: 'なぜお客様があなたを選ぶのかを一言で表現してください' },
+    { field: null, title: '4. 完了！', description: '残りのセクションも自由に埋めてみてください。いつでも編集できます。' }
+  ];
+
+  // カラーマッピング
+  const getColorClasses = (color, darkMode) => {
+    const colors = {
+      red: darkMode ? 'border-red-400 bg-red-950' : 'border-red-300 bg-red-50',
+      blue: darkMode ? 'border-blue-400 bg-blue-950' : 'border-blue-300 bg-blue-50',
+      yellow: darkMode ? 'border-yellow-400 bg-yellow-950' : 'border-yellow-300 bg-yellow-50',
+      green: darkMode ? 'border-green-400 bg-green-950' : 'border-green-300 bg-green-50',
+      purple: darkMode ? 'border-purple-400 bg-purple-950' : 'border-purple-300 bg-purple-50',
+      orange: darkMode ? 'border-orange-400 bg-orange-950' : 'border-orange-300 bg-orange-50',
+      teal: darkMode ? 'border-teal-400 bg-teal-950' : 'border-teal-300 bg-teal-50',
+      gray: darkMode ? 'border-gray-400 bg-gray-800' : 'border-gray-300 bg-gray-50',
+      emerald: darkMode ? 'border-emerald-400 bg-emerald-950' : 'border-emerald-300 bg-emerald-50'
+    };
+    return colors[color] || colors.gray;
+  };
+
+  // 自動保存機能
+  const saveToHistory = useCallback((newData) => {
+    setHistory(prev => {
+      const newHistory = prev.slice(0, historyIndex + 1);
+      newHistory.push({ ...newData, timestamp: Date.now() });
+      return newHistory.slice(-50); // 最大50件保存
+    });
+    setHistoryIndex(prev => prev + 1);
+  }, [historyIndex]);
+
+  const handleInputChange = (key, value) => {
+    const newData = { ...canvasData, [key]: value };
+    setCanvasData(newData);
+    
+    // 履歴保存（デバウンス）
+    setTimeout(() => {
+      saveToHistory(newData);
+      setLastSaved(new Date().toLocaleTimeString());
+    }, 1000);
+  };
+
+  // Undo機能
+  const handleUndo = () => {
+    if (historyIndex > 0) {
+      setHistoryIndex(prev => prev - 1);
+      setCanvasData(history[historyIndex - 1]);
+    }
+  };
+
+  // キーボードショートカット
+  useEffect(() => {
+    const handleKeyPress = (e) => {
+      if (e.metaKey || e.ctrlKey) {
+        if (e.key === 'z') {
+          e.preventDefault();
+          handleUndo();
+        }
+      }
+      if (e.key === 'Tab') {
+        e.preventDefault();
+        const currentIndex = sections.findIndex(s => s.key === activeField);
+        const nextIndex = (currentIndex + 1) % sections.length;
+        setActiveField(sections[nextIndex].key);
+        document.querySelector(`[data-field="${sections[nextIndex].key}"]`)?.focus();
+      }
+    };
+    document.addEventListener('keydown', handleKeyPress);
+    return () => document.removeEventListener('keydown', handleKeyPress);
+  }, [activeField, historyIndex]);
+
+  // オンボーディング進行
+  const nextOnboardingStep = () => {
+    if (onboardingStep < onboardingSteps.length - 1) {
+      setOnboardingStep(prev => prev + 1);
+      const nextStep = onboardingSteps[onboardingStep + 1];
+      if (nextStep.field) {
+        setActiveField(nextStep.field);
+      }
+    } else {
+      setShowOnboarding(false);
+    }
+  };
+
+  const skipOnboarding = () => {
+    setShowOnboarding(false);
+  };
+
+  // マークダウン生成
+  const generateMarkdown = () => {
+    try {
+      // 各セクションの内容を整形
+      const formatContent = (content) => {
+        if (!content || content.trim() === '') {
+          return '- （未記入）';
+        }
+        // 改行で分割して、各行を箇条書きに
+        return content.split('\n')
+          .filter(line => line.trim() !== '')
+          .map(line => `- ${line.trim()}`)
+          .join('\n');
+      };
+
+      // 独自の価値提案は引用形式で表示
+      const formatUVP = (content) => {
+        if (!content || content.trim() === '') {
+          return '> （未記入）';
+        }
+        const lines = content.split('\n').filter(line => line.trim() !== '');
+        if (lines.length === 1) {
+          return `> "${lines[0]}"`;
+        }
+        return lines.map((line, index) => {
+          if (index === 0) {
+            return `> "${line}"`;
+          }
+          return `- ${line}`;
+        }).join('\n');
+      };
+
+      // 現在の日時を取得
+      const now = new Date();
+      const dateStr = now.toLocaleDateString('ja-JP', { 
+        year: 'numeric', 
+        month: '2-digit', 
+        day: '2-digit' 
+      });
+
+      // マークダウンテキストを生成
+      const markdown = `# Lean Canvas – ${dateStr}
+
+## 1. Problem（課題）
+${formatContent(canvasData.problem)}
+
+## 2. Customer Segments（顧客セグメント）
+${formatContent(canvasData.customerSegments)}
+
+## 3. Unique Value Proposition（独自の価値提案）
+${formatUVP(canvasData.uniqueValueProposition)}
+
+## 4. Solution（ソリューション）
+${formatContent(canvasData.solution)}
+
+## 5. Channels（チャネル）
+${formatContent(canvasData.channels)}
+
+## 6. Revenue Streams（収益の流れ）
+${formatContent(canvasData.revenueStreams)}
+
+## 7. Cost Structure（コスト構造）
+${formatContent(canvasData.costStructure)}
+
+## 8. Key Metrics（主要指標）
+${formatContent(canvasData.keyMetrics)}
+
+## 9. Unfair Advantage（圧倒的な優位性）
+${formatContent(canvasData.unfairAdvantage)}
+
+---
+*Generated by Lean Canvas Tool on ${dateStr}*`;
+
+      // ダウンロード用のBlobを作成
+      const blob = new Blob([markdown], { type: 'text/markdown;charset=utf-8' });
+      const url = URL.createObjectURL(blob);
+      
+      // ダウンロードリンクを作成して自動クリック
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = `lean-canvas-${dateStr.replace(/\//g, '-')}.md`;
+      document.body.appendChild(link);
+      link.click();
+      
+      // クリーンアップ
+      document.body.removeChild(link);
+      URL.revokeObjectURL(url);
+      
+      // 成功メッセージ（オプション）
+      alert('マークダウンファイルをダウンロードしました！');
+      
+    } catch (error) {
+      console.error('マークダウン生成エラー:', error);
+      alert('マークダウンの生成中にエラーが発生しました。');
+    }
+  };
+
+  const currentStep = onboardingSteps[onboardingStep];
+
+  return (
+    <div className={`min-h-screen transition-colors ${
+      darkMode 
+        ? 'bg-gradient-to-br from-gray-900 to-gray-800 text-white' 
+        : 'bg-gradient-to-br from-blue-50 to-indigo-100 text-gray-900'
+    } p-4`}>
+      <div className="max-w-7xl mx-auto">
+        {/* ヘッダー */}
+        <div className={`${darkMode ? 'bg-gray-800' : 'bg-white'} rounded-lg shadow-lg mb-6 p-6`}>
+          <div className="flex items-center justify-between">
+            <div className="flex items-center space-x-3">
+              <FileText className="w-8 h-8 text-blue-600" />
+              <div>
+                <h1 className="text-2xl font-bold">リーンキャンバス作成ツール</h1>
+                <p className={`${darkMode ? 'text-gray-300' : 'text-gray-600'}`}>
+                  ビジネスアイデアを整理して、PDFでエクスポート
+                  {lastSaved && <span className="ml-2 text-sm">最終保存: {lastSaved}</span>}
+                </p>
+              </div>
+            </div>
+            <div className="flex items-center space-x-3">
+              <button
+                onClick={handleUndo}
+                disabled={historyIndex <= 0}
+                className="flex items-center space-x-2 px-4 py-2 rounded-lg border disabled:opacity-50 disabled:cursor-not-allowed hover:bg-gray-50 dark:hover:bg-gray-700 transition-colors"
+              >
+                <Undo className="w-4 h-4" />
+                <span>取り消し</span>
+              </button>
+              <button
+                onClick={() => setDarkMode(!darkMode)}
+                className="p-2 rounded-lg border hover:bg-gray-50 dark:hover:bg-gray-700 transition-colors"
+              >
+                {darkMode ? <Sun className="w-5 h-5" /> : <Moon className="w-5 h-5" />}
+              </button>
+              <button
+                onClick={generateMarkdown}
+                className="flex items-center space-x-2 bg-blue-600 text-white px-6 py-3 rounded-lg hover:bg-blue-700 transition-colors shadow-md"
+              >
+                <Download className="w-5 h-5" />
+                <span>Markdownエクスポート</span>
+              </button>
+            </div>
+          </div>
+        </div>
+
+        {/* オンボーディング */}
+        {showOnboarding && (
+          <div className={`${darkMode ? 'bg-gray-800 border-gray-700' : 'bg-blue-50 border-blue-200'} border rounded-lg p-6 mb-6`}>
+            <div className="flex items-center justify-between mb-4">
+              <div className="flex items-center space-x-3">
+                <Lightbulb className="w-6 h-6 text-blue-600" />
+                <h3 className="text-lg font-semibold">{currentStep.title}</h3>
+              </div>
+              <button onClick={skipOnboarding} className="text-sm underline opacity-60 hover:opacity-100">
+                スキップ
+              </button>
+            </div>
+            <p className={`${darkMode ? 'text-gray-300' : 'text-gray-700'} mb-4`}>{currentStep.description}</p>
+            <div className="flex justify-between items-center">
+              <div className="flex space-x-2">
+                {onboardingSteps.map((_, index) => (
+                  <div
+                    key={index}
+                    className={`w-3 h-3 rounded-full ${
+                      index <= onboardingStep ? 'bg-blue-600' : 'bg-gray-300'
+                    }`}
+                  />
+                ))}
+              </div>
+              <button
+                onClick={nextOnboardingStep}
+                className="bg-blue-600 text-white px-4 py-2 rounded-lg hover:bg-blue-700 transition-colors"
+              >
+                {onboardingStep === onboardingSteps.length - 1 ? '完了' : '次へ'}
+              </button>
+            </div>
+          </div>
+        )}
+
+        {/* キャンバス */}
+        <div className={`${darkMode ? 'bg-gray-800' : 'bg-white'} rounded-lg shadow-lg p-6`}>
+          <div 
+            ref={canvasRef}
+            className="grid gap-3 h-[700px]"
+            style={{
+              gridTemplateColumns: 'repeat(10, 1fr)',
+              gridTemplateRows: '2fr 1fr 1fr',
+              gridTemplateAreas: `
+                "problem problem solution solution value value advantage advantage customers customers"
+                "problem problem metrics metrics value value channels channels customers customers"
+                "costs costs costs costs costs revenue revenue revenue revenue revenue"
+              `
+            }}
+          >
+            {sections.map((section) => (
+              <div
+                key={section.key}
+                className={`
+                  border-2 rounded-lg p-4 flex flex-col transition-all duration-200 relative
+                  ${getColorClasses(section.color, darkMode)}
+                  ${activeField === section.key ? 'ring-2 ring-blue-500 shadow-lg' : ''}
+                  ${showOnboarding && currentStep.field === section.key ? 'ring-2 ring-yellow-400 shadow-xl' : ''}
+                `}
+                style={{ gridArea: section.gridArea }}
+                aria-label={`${section.title}`}
+              >
+                <div className="flex items-center justify-between mb-3">
+                  <div className="flex flex-col">
+                    <div className="flex items-center space-x-2">
+                      <span className="text-lg">{section.icon}</span>
+                      <h3 className="font-bold text-xs uppercase tracking-wide">
+                        {section.title}
+                      </h3>
+                    </div>
+                  </div>
+                  <button
+                    onMouseEnter={() => setShowTooltip(section.key)}
+                    onMouseLeave={() => setShowTooltip(null)}
+                    className="p-1 rounded-full hover:bg-white/20 transition-colors"
+                  >
+                    <HelpCircle className="w-4 h-4 opacity-60" />
+                  </button>
+                </div>
+                
+                {/* ツールチップ */}
+                {showTooltip === section.key && (
+                  <div className={`absolute z-10 top-16 left-0 right-0 p-3 rounded-lg shadow-lg border ${
+                    darkMode ? 'bg-gray-900 border-gray-600' : 'bg-white border-gray-200'
+                  }`}>
+                    <p className="text-xs mb-2">{section.tooltip}</p>
+                    <p className="text-xs opacity-70 italic">{section.example}</p>
+                  </div>
+                )}
+                
+                {/* メインコンテンツ */}
+                <textarea
+                  data-field={section.key}
+                  value={canvasData[section.key]}
+                  onChange={(e) => handleInputChange(section.key, e.target.value)}
+                  onFocus={() => setActiveField(section.key)}
+                  onBlur={() => setActiveField(null)}
+                  placeholder={section.placeholder}
+                  className="flex-1 text-sm border-none outline-none resize-none bg-transparent placeholder-opacity-50 leading-relaxed"
+                />
+              </div>
+            ))}
+          </div>
+        </div>
+
+        {/* フッター */}
+        <div className="mt-6 text-center">
+          <p className={`${darkMode ? 'text-gray-400' : 'text-gray-600'} text-sm`}>
+            各セクションをクリックして内容を入力し、PDFボタンでエクスポートしてください
+            <br />
+            キーボードショートカット: ⌘+Z で取り消し、Tab で次のセクションへ
+          </p>
+        </div>
+      </div>
+    </div>
+  );
+};
+
+export default LeanCanvasApp;
